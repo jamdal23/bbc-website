@@ -271,6 +271,42 @@
     .live-video-wrap iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
     .live-fallback { font-weight: 700; color: var(--ink) !important; }
     .livestream-catchup { margin-bottom: 0 !important; }
+    .countdown { margin: 1.6rem auto 0; padding-top: 1.5rem; border-top: 1px solid var(--divider); max-width: 540px; }
+    .countdown-label {
+      margin: 0; color: var(--gold); font-weight: 700; letter-spacing: .13em;
+      text-transform: uppercase; font-size: .76rem; text-align: center;
+    }
+    .countdown-units {
+      display: flex; flex-wrap: wrap; justify-content: center;
+      gap: .5rem clamp(1.1rem, 4vw, 2.4rem); margin-top: 1rem;
+    }
+    .countdown-unit { display: flex; flex-direction: column; align-items: center; min-width: 62px; }
+    .countdown-value {
+      font-family: "Libre Baskerville", Georgia, serif; font-weight: 700;
+      font-size: clamp(1.75rem, 5vw, 2.35rem); line-height: 1.1; color: var(--ink);
+      font-variant-numeric: tabular-nums;
+    }
+    .countdown-unit-label {
+      margin-top: .4rem; color: var(--gold); font-size: .7rem; font-weight: 700;
+      letter-spacing: .13em; text-transform: uppercase;
+    }
+    .countdown-live {
+      margin: .9rem 0 0; text-align: center;
+      font-family: "Libre Baskerville", Georgia, serif;
+      font-size: clamp(1.3rem, 3.6vw, 1.7rem); line-height: 1.3; color: var(--ink);
+    }
+    .countdown-live-dot {
+      display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+      background: var(--gold); margin-right: .5rem; vertical-align: middle;
+      animation: countdown-pulse 1.6s ease-in-out infinite;
+    }
+    @keyframes countdown-pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: .3; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .countdown-live-dot { animation: none; }
+    }
     .button-row { margin-top: 2rem; display: flex; flex-wrap: wrap; gap: .8rem; justify-content: center; }
     .button {
       display: inline-flex; align-items: center; justify-content: center; gap: .55rem; min-height: 52px;
@@ -955,6 +991,16 @@
             <iframe id="bbc-live-player" title="Brownsboro Baptist Church live stream" src="https://www.youtube.com/embed/live_stream?channel=UCle5Xd-p8NEmT6CEum9wYkA&amp;enablejsapi=1&amp;autoplay=1&amp;mute=1&amp;playsinline=1&amp;rel=0" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen loading="eager"></iframe>
           </div>
           <p class="live-fallback" id="live-fallback" role="status">We’re not live right now.</p>
+          <div class="countdown" id="livestream-countdown">
+            <p class="countdown-label" id="countdown-label">Next livestream in</p>
+            <div class="countdown-units" id="countdown-units" role="timer" aria-label="Time until the next livestream">
+              <div class="countdown-unit"><span class="countdown-value" id="cd-days">–</span><span class="countdown-unit-label">Days</span></div>
+              <div class="countdown-unit"><span class="countdown-value" id="cd-hours">–</span><span class="countdown-unit-label">Hours</span></div>
+              <div class="countdown-unit"><span class="countdown-value" id="cd-minutes">–</span><span class="countdown-unit-label">Minutes</span></div>
+              <div class="countdown-unit"><span class="countdown-value" id="cd-seconds">–</span><span class="countdown-unit-label">Seconds</span></div>
+            </div>
+            <p class="countdown-live" id="countdown-live" hidden><span class="countdown-live-dot" aria-hidden="true"></span>We’re live now</p>
+          </div>
           <div class="button-row">
             <a class="button" href="https://www.youtube.com/@brownsborobaptistchurch" target="_blank" rel="noopener noreferrer">Watch on YouTube
               <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M21.6 7.2a2.6 2.6 0 0 0-1.8-1.8C18.2 5 12 5 12 5s-6.2 0-7.8.4a2.6 2.6 0 0 0-1.8 1.8A27 27 0 0 0 2 12a27 27 0 0 0 .4 4.8 2.6 2.6 0 0 0 1.8 1.8C5.8 19 12 19 12 19s6.2 0 7.8-.4a2.6 2.6 0 0 0 1.8-1.8A27 27 0 0 0 22 12a27 27 0 0 0-.4-4.8ZM10 15.2V8.8l5.5 3.2-5.5 3.2Z"/></svg>
@@ -1933,6 +1979,117 @@
         else if (event.key === "ArrowLeft") show(current - 1);
         else if (event.key === "ArrowRight") show(current + 1);
       });
+    }());
+  </script>
+  <script>
+    // Livestream countdown: next Sunday 10:30 AM in America/Chicago, computed
+    // from Chicago wall-clock time (via Intl) so it is correct in any visitor
+    // timezone. Live window: Sunday 10:30 AM–12:00 PM Central.
+    (function () {
+      var wrap = document.getElementById("livestream-countdown");
+      if (!wrap) return;
+      var labelEl = document.getElementById("countdown-label");
+      var unitsEl = document.getElementById("countdown-units");
+      var liveEl = document.getElementById("countdown-live");
+      var fallbackEl = document.getElementById("live-fallback");
+      var daysEl = document.getElementById("cd-days");
+      var hoursEl = document.getElementById("cd-hours");
+      var minutesEl = document.getElementById("cd-minutes");
+      var secondsEl = document.getElementById("cd-seconds");
+      if (!unitsEl || !liveEl || !daysEl) return;
+
+      var TZ = "America/Chicago";
+      var partsFmt = new Intl.DateTimeFormat("en-US", {
+        timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit",
+        hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+      });
+      var weekdayFmt = new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "short" });
+      var WEEKDAY_INDEX = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+      var START_MINUTES = 10 * 60 + 30; // 10:30 AM
+      var END_MINUTES = 12 * 60; // 12:00 PM
+
+      function chicagoParts(date) {
+        var out = {};
+        var parts = partsFmt.formatToParts(date);
+        for (var i = 0; i < parts.length; i++) {
+          if (parts[i].type !== "literal") out[parts[i].type] = parseInt(parts[i].value, 10);
+        }
+        if (out.hour === 24) out.hour = 0;
+        out.weekday = WEEKDAY_INDEX[weekdayFmt.format(date)];
+        return out;
+      }
+
+      // Offset (Chicago wall time minus UTC) in ms for a given UTC instant.
+      function tzOffsetMs(utcMs) {
+        var p = chicagoParts(new Date(utcMs));
+        var wallAsUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+        return wallAsUtc - Math.floor(utcMs / 1000) * 1000;
+      }
+
+      // Convert a Chicago wall-clock time to a UTC timestamp (iterated so DST
+      // transitions resolve correctly).
+      function chicagoToUtc(year, month, day, hour, minute, second) {
+        var guess = Date.UTC(year, month - 1, day, hour, minute, second);
+        var utc = guess - tzOffsetMs(guess);
+        utc = guess - tzOffsetMs(utc);
+        return utc;
+      }
+
+      function pad2(n) { return (n < 10 ? "0" : "") + n; }
+      var lastLive = null;
+
+      function setLive(isLive) {
+        if (isLive === lastLive) return;
+        lastLive = isLive;
+        labelEl.hidden = isLive;
+        unitsEl.hidden = isLive;
+        liveEl.hidden = !isLive;
+        if (fallbackEl) {
+          fallbackEl.textContent = isLive ? "We’re live now!" : "We’re not live right now.";
+        }
+      }
+
+      function tick() {
+        var nowMs = Date.now();
+        var now = chicagoParts(new Date(nowMs));
+        var minutesNow = now.hour * 60 + now.minute;
+        var isLive = now.weekday === 0 && minutesNow >= START_MINUTES && minutesNow < END_MINUTES;
+        if (isLive) {
+          setLive(true);
+          return;
+        }
+        setLive(false);
+
+        // Days until the next Sunday (today counts only before 10:30 AM;
+        // after the Sunday live window ends, roll to the following Sunday).
+        var daysUntil = (7 - now.weekday) % 7;
+        if (daysUntil === 0 && minutesNow >= START_MINUTES) daysUntil = 7;
+
+        // Normalize the target Chicago calendar date (handles month/year ends).
+        var norm = new Date(Date.UTC(now.year, now.month - 1, now.day + daysUntil));
+        var targetMs = chicagoToUtc(
+          norm.getUTCFullYear(), norm.getUTCMonth() + 1, norm.getUTCDate(), 10, 30, 0
+        );
+        var diffMs = targetMs - nowMs;
+        if (diffMs < 0) diffMs = 0;
+        var totalSec = Math.floor(diffMs / 1000);
+        var d = Math.floor(totalSec / 86400);
+        var h = Math.floor((totalSec % 86400) / 3600);
+        var m = Math.floor((totalSec % 3600) / 60);
+        var s = totalSec % 60;
+        daysEl.textContent = String(d);
+        hoursEl.textContent = pad2(h);
+        minutesEl.textContent = pad2(m);
+        secondsEl.textContent = pad2(s);
+        unitsEl.setAttribute("aria-label",
+          "Next livestream in " + d + (d === 1 ? " day, " : " days, ") +
+          h + (h === 1 ? " hour, " : " hours, ") +
+          m + (m === 1 ? " minute, and " : " minutes, and ") +
+          s + (s === 1 ? " second" : " seconds"));
+      }
+
+      tick();
+      window.setInterval(tick, 1000);
     }());
   </script>
 </body>
